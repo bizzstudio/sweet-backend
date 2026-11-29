@@ -136,9 +136,10 @@ const caution = (s) => { warnings++; console.log(warn(s)); };
   );
   console.log(ok("תעודות פתוחות מחודשים קודמים נאספות גם הן (זיכוי / כשלון קודם)"));
 
-  const { isAutoEnabled } = require("../lib/billing/monthEndCron");
+  const { isAutoEnabled, closeSchedule } = require("../lib/billing/monthEndCron");
   if (isAutoEnabled()) {
-    console.log(ok("סגירה אוטומטית פעילה — היום האחרון בחודש (30/31), 23:00, שעון ישראל"));
+    const { date, time } = closeSchedule();
+    console.log(ok(`סגירה אוטומטית פעילה — היום האחרון בחודש, ${date ? `${date} ב-` : ""}${time}, שעון ישראל`));
     // אוטומציה + מחירים שגויים = עשרות מסמכי מס שגויים בלילה אחד, בלי
     // שאף אחד ראה. זו לא הערה כללית אלא מצב הנתונים בפועל.
     caution(

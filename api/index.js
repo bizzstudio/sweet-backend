@@ -139,7 +139,8 @@ app.use("/api/my-documents/", customerDocumentRoutes);
 // משתמש ואין התחברות.
 app.use("/api/print-jobs/", printJobRoutes);
 // סגירת חודש אוטומטית: ביום האחרון של החודש ב-23:00 (שעון ישראל) מופקות
-// חשבוניות מס ב-iCount ונשלח מייל סיכום. כיבוי: BILLING_AUTO_CLOSE=false.
+// חשבוניות מס ב-iCount ונשלח מייל סיכום. כיבוי: BILLING_AUTO_CLOSE=false,
+// שעה אחרת: BILLING_AUTO_CLOSE_TIME.
 monthEndCron.register();
 
 //login a admin

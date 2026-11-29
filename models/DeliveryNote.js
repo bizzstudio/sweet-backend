@@ -139,6 +139,23 @@ const deliveryNoteSchema = new mongoose.Schema(
       },
     },
 
+    // כמות פיקדון שנקבעה ביד בעריכת התעודה, לפי מוצר הפיקדון. גוברת על
+    // החישוב מהמשקאות; quantity 0 = בלי פיקדון. ראה lib/billing/deposits.js
+    depositOverrides: {
+      type: [
+        new mongoose.Schema(
+          {
+            product: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+            sku: { type: String, required: false },
+            name: { type: String, required: false },
+            quantity: { type: Number, required: true, min: 0 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+    },
+
     // סכומים לפני מע"מ
     subTotal: { type: Number, required: true },
     shippingCost: { type: Number, default: 0 },

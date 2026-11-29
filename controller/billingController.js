@@ -460,8 +460,9 @@ const updateDeliveryNote = async (req, res) => {
       return res.status(400).send({ message: "מזהה תעודה לא תקין" });
     }
 
-    const { items, manualReference, issuedAt, notes, shippingCost, discount, customerId } =
-      req.body || {};
+    const {
+      items, manualReference, issuedAt, notes, shippingCost, discount, customerId, depositOverrides,
+    } = req.body || {};
 
     if (Array.isArray(items) && items.length > MAX_ITEMS_PER_REQUEST) {
       return res
@@ -480,6 +481,7 @@ const updateDeliveryNote = async (req, res) => {
       shippingCost,
       discount,
       customerId,
+      depositOverrides,
       changedBy: adminName(req),
     });
 
