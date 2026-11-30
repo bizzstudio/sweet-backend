@@ -797,6 +797,7 @@ const closeMonth = async (req, res) => {
       noteIds,
       creditNoteIds,
       remarks: remarks || undefined,
+      singleInvoice: req.body.singleInvoice === true,
       // רק בוליאני מפורש מהבקשה גובר על המדיניות. body בלי השדה חייב
       // להישאר undefined ולא false — אחרת כל לחיצה במסך הייתה מבטלת בשקט
       // את השליחה האוטומטית ללקוח.

@@ -239,6 +239,9 @@ const deliveryNoteSchema = new mongoose.Schema(
       icountDocSummarized: { type: Boolean, required: false },
       // האם מוצר שחוזר בכמה תעודות אוחד לשורה אחת (mergeProductLines)
       icountDocMerged: { type: Boolean, required: false },
+      // הופקה כ"הכול בחשבונית אחת", בלי הפיצול של הלקוח — כדי שהפקה מחדש
+      // שלה לא תתפצל
+      icountDocSingle: { type: Boolean, required: false },
       // האם ההנחה באמת ירדה בחשבונית. עד 29/10/2026 היא נשלחה בשם שגוי
       // ו-iCount התעלם ממנה, ולכן הזיכוי מחזיר הנחה רק כשזה true
       icountDocDiscountSent: { type: Boolean, required: false },
@@ -318,6 +321,7 @@ const deliveryNoteSchema = new mongoose.Schema(
         icountDocEmailedTo: { type: String, default: null },
         icountDocSummarized: { type: Boolean, required: false },
         icountDocMerged: { type: Boolean, required: false },
+        icountDocSingle: { type: Boolean, required: false },
         icountDocDiscountSent: { type: Boolean, required: false },
         billedAt: { type: Date, required: false },
         receiptDocNum: { type: String, required: false },

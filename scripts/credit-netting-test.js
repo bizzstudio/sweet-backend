@@ -325,6 +325,56 @@ const reload = (note) => CreditNote.findById(note._id).lean();
   const cancelled = await monthlyBilling.creditInvoice({ icountDocNum: paidDoc, reason: "טעות" });
   check("ביטול חשבונית ששולמה מחזיר את הסכום אחרי הזיכוי", near(cancelled.balanceCredited, 472), String(cancelled.balanceCredited));
 
+  group("הכול בחשבונית אחת אצל לקוח עם פיצול");
+  const one = await newCustomer({ separateDisposablesInvoice: true });
+  await openNote(one, [disposable("כוסות", 500)]);
+  await openNote(one, [line("מפיות", 100)]);
+  await openCredit(one, [disposable("כוסות", 20)]);
+  const onePreview = await close(one, { dryRun: true });
+  check("בלי הסימון — שתי חשבוניות", onePreview.invoicesCreated === 2);
+  const oneRes = await close(one, { singleInvoice: true });
+  check("עם הסימון — אחת", oneRes.invoicesCreated === 1);
+  check("הזיכוי נכנס אליה, והשורה נקראת חד פעמי",
+    invoicesSent.at(-1).items.map((x) => `${x.name}=${x.unitPrice}`).join("|") ===
+      "ריכוז תעודות משלוח חד פעמי=600|ריכוז תעודות זיכוי חד פעמי=-20",
+    JSON.stringify(invoicesSent.at(-1).items.map((x) => [x.name, x.unitPrice])));
+  const oneFixed = await reissueInvoice({ icountDocNum: invoicesSent.at(-1).docNum, reason: "תיקון", emailDocument: false });
+  check("הפקה מחדש לא מתפצלת", oneFixed.docNums.length === 1, JSON.stringify(oneFixed.problems));
+  check("והזיכוי באותו שם", refundsSent.at(-1).items[0].name.endsWith("חד פעמי"), refundsSent.at(-1).items[0].name);
+  // חשבונית רגילה שהפיצול הודלק אחריה: הזיכוי שלה נשאר בשם המקורי
+  const later = await newCustomer();
+  await openNote(later, [disposable("כוסות", 500)]);
+  await openNote(later, [line("קפה", 100)]);
+  await close(later);
+  const laterName = invoicesSent.at(-1).items[0].name;
+  await Customer.updateOne({ _id: later }, { $set: { "billing.separateDisposablesInvoice": true } });
+  await monthlyBilling.creditInvoice({ icountDocNum: invoicesSent.at(-1).docNum, reason: "טעות" });
+  check("זיכוי של חשבונית ישנה לא משנה שם", refundsSent.at(-1).items[0].name === laterName && laterName.endsWith("מזון"), refundsSent.at(-1).items[0].name);
+
+  // מזון שהוא רוב הסכום — לא נקרא חד פעמי
+  const foodish = await newCustomer({ splitInvoiceByCategory: true });
+  await openNote(foodish, [disposable("כוסות", 100)]);
+  await openNote(foodish, [line("קפה", 300)]);
+  await openNote(foodish, [line("עט", 50, { categoryName: "משרד" })]);
+  check("פיצול מלא — שלוש", (await close(foodish, { dryRun: true })).invoicesCreated === 3);
+  check("מאוחד לאחת", (await close(foodish, { singleInvoice: true })).invoicesCreated === 1);
+  check("ונקרא מזון", invoicesSent.at(-1).items[0].name.endsWith("מזון"), invoicesSent.at(-1).items[0].name);
+
+  const allDisp = await newCustomer({ splitInvoiceByCategory: true });
+  await openNote(allDisp, [disposable("כוסות", 100)]);
+  await openNote(allDisp, [line("עט", 50, { categoryName: "משרד" })]);
+  await close(allDisp, { singleInvoice: true });
+  check("חד פעמי + משרד — נקרא חד פעמי", invoicesSent.at(-1).items.length === 1 && invoicesSent.at(-1).items[0].name.endsWith("חד פעמי"), invoicesSent.at(-1).items[0].name);
+
+  await monthlyBilling.closeMonth({ month: MONTH, singleInvoice: true }).then(
+    () => check("בלי לקוח — נחסם", false),
+    (err) => check("בלי לקוח — נחסם", /לקוח בודד/.test(err.message))
+  );
+  await openNote(one, [disposable("כוסות", 10)]);
+  await openNote(one, [line("מפיות", 10)]);
+  const viaApi = await call(controller.closeMonth, { body: { confirm: true, month: MONTH, customer: String(one), emailDocument: false, singleInvoice: true } });
+  check("דרך ה-API — אחת", viaApi.data.invoicesCreated === 1, JSON.stringify(viaApi.data));
+
   group("תעודה שנסגרה בחשבונית");
   await creditNotes.issueInvoice(hCredit._id).then(
     () => check("הפקת חשבונית זיכוי נחסמת", false),
