@@ -41,7 +41,9 @@ icountDocs.createCreditNote = async () => {
 const DeliveryNote = require("../models/DeliveryNote");
 const Customer = require("../models/Customer");
 const monthlyBilling = require("../lib/billing/monthlyBilling");
-const { queueInvoiceNotes } = require("../lib/billing/invoiceNotesEmail");
+const { queueInvoiceNotes, timing } = require("../lib/billing/invoiceNotesEmail");
+timing.paceMs = 0;
+timing.retryMs = [1, 1];
 const { closeBrowser } = require("../lib/printing/deliveryNotePdf");
 const controller = require("../controller/billingController");
 

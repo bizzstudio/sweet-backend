@@ -31,6 +31,8 @@ const emailCall = () => calls.find((c) => c.endpoint === "doc/email");
 const sentFlag = () => (emailCall() ? 1 : 0);
 // כשהוא מוגדר, הקריאה הבאה ל-iCount נכשלת — כך נבדקים מסלולי הכשלון
 let failNext = null;
+// כשהוא מוגדר, זו תשובת doc/email לכתובת
+let emailStatus = true;
 
 // סדר הטעינה קריטי: כל מודול עושה destructuring בזמן require, ולכן ההחלפה
 // חייבת לקרות לפני שמי שמשתמש בו נטען.
@@ -44,7 +46,7 @@ require.cache[clientPath].exports.call = async (endpoint, params) => {
   }
   if (endpoint === "client/create") return { client_id: "NEW-1" };
   if (endpoint === "client/update") return {};
-  if (endpoint === "doc/email") return { email_status: { [params.email_to]: true } };
+  if (endpoint === "doc/email") return { email_status: { [params.email_to]: emailStatus } };
   return { docnum: "TEST-1", doc_url: "https://example.test/doc" };
 };
 
@@ -130,6 +132,17 @@ const run = async () => {
     check("כשלון בשליחה אינו זורק", !threw);
     check("emailedTo = null ו-emailError מלא", doc?.emailedTo === null && /SMTP/.test(doc?.emailError || ""));
     check("מספר המסמך חוזר", doc?.docNum === "TEST-1");
+  }
+
+  group("iCount דחה את הכתובת");
+  {
+    emailStatus = { email_sent: false, reason: "bad_recipient" };
+    const bad = await issue({ email: "lakoach@example.muni.i" });
+    check("bad_recipient אינו נרשם כנשלח", bad.emailedTo === null && Boolean(bad.doc.emailError), JSON.stringify(bad));
+    emailStatus = { email_sent: true };
+    const ok = await issue({ email: "lakoach@example.co.il" });
+    check("email_sent:true נרשם כנשלח", ok.emailedTo === "lakoach@example.co.il");
+    emailStatus = true;
   }
 
   group("כתובות שאי אפשר לשלוח אליהן");
