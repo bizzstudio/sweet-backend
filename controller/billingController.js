@@ -198,7 +198,7 @@ const createManualDeliveryNote = async (req, res) => {
       orderId: order,
       items,
       manualReference,
-      issuedAt,
+      issuedAt: billNow === true ? issuedAt || new Date() : issuedAt,
       notes,
       shippingCost,
       discount,
@@ -692,6 +692,32 @@ const openCustomers = async (req, res) => {
   } catch (err) {
     // חודש בפורמט שגוי הוא בקשה פסולה, לא תקלת שרת
     res.status(/חודש לא תקין/.test(err.message) ? 400 : 500).send({ message: err.message });
+  }
+};
+
+/** לאיזה חודש נרשמות תעודות חדשות. */
+const getNotesMonth = async (req, res) => {
+  try {
+    res.send(await deliveryNotes.notesMonthStatus());
+  } catch (err) {
+    res.status(500).send({ message: err.message });
+  }
+};
+
+/** מעבר מוקדם לחודש הבא (start:true) או חזרה לחודש הרץ (start:false). */
+const setNotesMonth = async (req, res) => {
+  try {
+    if (typeof req.body?.start !== "boolean") {
+      return res.status(400).send({ message: "חסר start" });
+    }
+    const status = await deliveryNotes.setNextMonthStarted(
+      req.body.start,
+      req.body.nextMonth
+    );
+    console.log(`[billing] תעודות חדשות נרשמות ל-${status.notesMonth} (${adminName(req)})`);
+    res.send(status);
+  } catch (err) {
+    res.status(/אפשר לעבור/.test(err.message) ? 400 : 500).send({ message: err.message });
   }
 };
 
@@ -2244,6 +2270,8 @@ module.exports = {
   getDeliveryNotePrintStatus,
   previewMonth,
   openCustomers,
+  getNotesMonth,
+  setNotesMonth,
   closeMonth,
   creditInvoice,
   reissueInvoiceDoc,

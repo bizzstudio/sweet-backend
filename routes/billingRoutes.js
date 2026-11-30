@@ -62,6 +62,9 @@ router.get("/delivery-notes/:id/print-status", isAdmin, billingController.getDel
 router.get("/month/preview", isAdmin, billingController.previewMonth);
 // הלקוחות שיש להם תעודות פתוחות — הבורר במסך סגירת החודש. ?month=YYYY-MM
 router.get("/month/open-customers", isAdmin, billingController.openCustomers);
+// לאיזה חודש נרשמות תעודות חדשות, ומעבר מוקדם לחודש הבא
+router.get("/month/notes-month", isAdmin, billingController.getNotesMonth);
+router.post("/month/notes-month", isAdmin, billingController.setNotesMonth);
 router.post("/month/close", isAdmin, billingController.closeMonth);
 
 // --- זיכוי וקבלה ---
