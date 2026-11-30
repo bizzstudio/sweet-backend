@@ -137,6 +137,8 @@ router.get("/invoices/:docnum/total", isAdmin, billingController.getInvoiceTotal
 // ריכוז התעודות שהחשבונית סגרה — הנספח המודפס שמצורף אליה.
 // ?items=1 מוסיף את שורות התעודות, למסך התיקון
 router.get("/invoices/:docnum/notes", isAdmin, billingController.getInvoiceNotes);
+// שליחת אותו נספח ללקוח כ-PDF. body: {to}
+router.post("/invoices/:docnum/notes/email", isAdmin, billingController.emailInvoiceNotesDoc);
 
 // תיקון חשבונית והפקתה מחדש: זיכוי מלא, תיקון התעודות, חשבונית חדשה.
 // POST ולא PATCH — אין כאן עריכה של משאב קיים אלא הפקת שני מסמכי מס
