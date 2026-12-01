@@ -234,6 +234,9 @@ const deliveryNoteSchema = new mongoose.Schema(
       // האוטומטית אף אחד לא רואה את התשובה, ו"האם הלקוח קיבל את החשבונית"
       // היא שאלה שנשאלת חודשים אחרי.
       icountDocEmailedTo: { type: String, default: null },
+      // מספר הקצאה שביקשנו לחשבונית מעורבת, או למה לא התקבל (lib/icount/allocation.js)
+      icountDocAllocation: { type: String, default: null },
+      icountDocAllocationError: { type: String, default: null },
       // לאן ומתי נשלח דף "פירוט תעודות משלוח" (ראה lib/billing/invoiceNotes.js)
       notesEmailedTo: { type: String, required: false },
       notesEmailedAt: { type: Date, required: false },
@@ -322,6 +325,8 @@ const deliveryNoteSchema = new mongoose.Schema(
         icountDocType: { type: String, required: false },
         icountDocUrl: { type: String, required: false },
         icountDocEmailedTo: { type: String, default: null },
+        icountDocAllocation: { type: String, default: null },
+        icountDocAllocationError: { type: String, default: null },
         notesEmailedTo: { type: String, required: false },
         notesEmailedAt: { type: Date, required: false },
         icountDocSummarized: { type: Boolean, required: false },

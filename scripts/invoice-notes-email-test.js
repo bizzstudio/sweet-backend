@@ -31,7 +31,10 @@ let seq = 7000;
 let emailedTo = "lakoach@example.co.il";
 icountDocs.createInvoice = async () => {
   const docNum = String(++seq);
-  return { doctype: "invoice", docNum, url: `https://mock/${docNum}`, emailedTo };
+  return {
+    doctype: "invoice", docNum, url: `https://mock/${docNum}`, emailedTo,
+    allocationNumber: "20261201114006783335321277",
+  };
 };
 icountDocs.createCreditNote = async () => {
   const docNum = String(++seq);
@@ -142,6 +145,9 @@ const drain = () => queueInvoiceNotes("0", "x@example.co.il");
 
   console.log("\n── שליחה ידנית");
   const info = (await call(controller.getInvoiceNotes, { params: { docnum: failedDoc } })).data;
+  check("המסך מקבל 9 ספרות של מספר ההקצאה", info.allocationNumber === "335321277", String(info.allocationNumber));
+  check("המספר מודפס ב-PDF", require("../lib/printing/invoiceNotesPdf").renderInvoiceNotesHtml(info, { name: "x" }).includes("335321277"));
+  check("רשימת החשבוניות מציגה אותו", (await require("../lib/billing/invoices").listInvoices()).some((i) => i.allocationNumber === "335321277"));
   check("המסך מקבל את כתובת החשבונית", info.emailedTo === emailedTo && info.active && !info.notesEmailedAt);
   const sent = await manual(failedDoc, " A@B.co‏ ");
   check("תווים סמויים ורווחים מנוקים", sent.status === 200 && mails[0]?.to === "a@b.co", JSON.stringify(sent));
@@ -154,6 +160,7 @@ const drain = () => queueInvoiceNotes("0", "x@example.co.il");
 
   console.log("\n── ביטול חשבונית");
   await monthlyBilling.creditInvoice({ icountDocNum: failedDoc, reason: "בדיקה" });
+  check("ביטול מנקה את מספר ההקצאה", (await DeliveryNote.countDocuments({ customer: b.customer, "billing.icountDocAllocation": { $type: "string" } })) === 0);
   check("ביטול מנקה את רישום השליחה", (await DeliveryNote.countDocuments({ customer: b.customer, "billing.notesEmailedTo": { $exists: true } })) === 0);
   await monthlyBilling.creditInvoice({ icountDocNum: doc, reason: "בדיקה", reopenNotes: false });
   const cancelled = await manual(doc, "a@b.co");
