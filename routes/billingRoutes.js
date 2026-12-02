@@ -30,6 +30,8 @@ router.post("/demo/receipt", isAdmin, billingController.createDemoReceipt);
 // --- תעודות משלוח ---
 // סטטיים לפני /:id, אחרת "month" ייחשב ל-ObjectId
 router.get("/delivery-notes", isAdmin, billingController.getDeliveryNotes);
+// לפני "/delivery-notes/:id", אחרת "export" נתפס כמזהה תעודה
+router.get("/delivery-notes/export", isAdmin, billingController.exportDeliveryNotes);
 router.post("/delivery-notes/from-order/:orderId", isAdmin, billingController.createDeliveryNote);
 router.get("/delivery-notes/by-order/:orderId", isAdmin, billingController.getDeliveryNoteByOrder);
 // תעודה ידנית — הסחורה שנשקלת. "manual" לפני /:id מאותה סיבה כמו השאר

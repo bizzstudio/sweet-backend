@@ -24,7 +24,7 @@ const { customerPurchaseReport, SOURCES } = require("../lib/billing/purchaseRepo
 const { summaryReport } = require("../lib/billing/summaryReport");
 const { debtReport } = require("../lib/billing/debtReport");
 const { accountingExport } = require("../lib/billing/accountingExport");
-const { calculateVat } = require("../lib/billing/vat");
+const { calculateVat, VAT_RATE } = require("../lib/billing/vat");
 const {
   createReceipt,
   getDocument,
@@ -296,57 +296,64 @@ const getPendingManualItems = async (req, res) => {
   }
 };
 
+// השאילתה של מסך התעודות. משותפת לרשימה ולייצוא לאקסל, כדי שהקובץ יכיל
+// בדיוק את מה שהמסך מציג באותו סינון.
+const buildDeliveryNotesQuery = async (params = {}) => {
+  const { status, month, customer, kind } = params;
+  // אורך מוגבל: זה טקסט שמוקלד ביד, ומחרוזת ארוכה רק מכבידה על הסריקה
+  const search = String(params.search || "").trim().slice(0, 80);
+
+  const query = {};
+  // "פתוחה" בדמו אינה רק billing.demo.status === "open": תעודה שהדמו
+  // מעולם לא נגע בה אין לה שדה כזה בכלל, והשוואה ישירה הייתה מסתירה
+  // בדיוק את התעודות שממתינות לחיוב. "בוטלה" נשאר על הרישום האמיתי,
+  // כי ביטול תעודה אינו פעולת חיוב.
+  if (status === "open") Object.assign(query, ledger.openQuery());
+  else if (status === "cancelled") query["billing.status"] = "cancelled";
+  else if (status) query[ledger.f("status")] = status;
+  if (month) query["billing.billingMonth"] = month;
+  if (customer) query.customer = customer;
+  // חיפוש חופשי לפי שם לקוח או מספר לקוח. השם נבדק גם בתעודה עצמה (כפי
+  // שהודפס) וגם בכרטיס הלקוח — לקוח ששמו שונה מאז חייב להימצא בשני השמות.
+  // בכרטיס השם מפוצל ל-name ו-lastName ובתעודה הוא מחובר, ולכן ההשוואה
+  // לכרטיס נעשית על החיבור — אחרת "משה כהן" לא היה מוצא את משה כהן.
+  // מספר נבדק גם כמספר התעודה וכמספר החשבונית שסגרה אותה (בקשת הלקוחה,
+  // 01/11/2026).
+  if (search) {
+    const pattern = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rx = { $regex: pattern, $options: "i" };
+    const fullName = {
+      $concat: [{ $ifNull: ["$name", ""] }, " ", { $ifNull: ["$lastName", ""] }],
+    };
+    const matched = await Customer.find({
+      $or: [
+        { $expr: { $regexMatch: { input: fullName, regex: pattern, options: "i" } } },
+        { "erp.customerNumber": rx },
+      ],
+    })
+      .select("_id")
+      .limit(500)
+      .lean();
+    query.$or = [
+      { "customerSnapshot.name": rx },
+      { "customerSnapshot.customerNumber": rx },
+      { customer: { $in: matched.map((c) => c._id) } },
+      ...(/^\d+$/.test(search)
+        ? [{ number: Number(search) }, { [ledger.f("icountDocNum")]: search }]
+        : []),
+    ];
+  }
+  // תעודות ישנות נוצרו לפני שהשדה קיים והן כולן אוטומטיות. סינון על
+  // "auto" חייב לכלול גם אותן, אחרת המסך היה נראה ריק
+  if (kind === "auto") query.kind = { $ne: "manual" };
+  else if (kind === "manual") query.kind = "manual";
+  return query;
+};
+
 const getDeliveryNotes = async (req, res) => {
   try {
-    const { status, month, customer, kind } = req.query;
-    // אורך מוגבל: זה טקסט שמוקלד ביד, ומחרוזת ארוכה רק מכבידה על הסריקה
-    const search = String(req.query.search || "").trim().slice(0, 80);
     const { page, limit, skip } = safePaging(req.query);
-
-    const query = {};
-    // "פתוחה" בדמו אינה רק billing.demo.status === "open": תעודה שהדמו
-    // מעולם לא נגע בה אין לה שדה כזה בכלל, והשוואה ישירה הייתה מסתירה
-    // בדיוק את התעודות שממתינות לחיוב. "בוטלה" נשאר על הרישום האמיתי,
-    // כי ביטול תעודה אינו פעולת חיוב.
-    if (status === "open") Object.assign(query, ledger.openQuery());
-    else if (status === "cancelled") query["billing.status"] = "cancelled";
-    else if (status) query[ledger.f("status")] = status;
-    if (month) query["billing.billingMonth"] = month;
-    if (customer) query.customer = customer;
-    // חיפוש חופשי לפי שם לקוח או מספר לקוח. השם נבדק גם בתעודה עצמה (כפי
-    // שהודפס) וגם בכרטיס הלקוח — לקוח ששמו שונה מאז חייב להימצא בשני השמות.
-    // בכרטיס השם מפוצל ל-name ו-lastName ובתעודה הוא מחובר, ולכן ההשוואה
-    // לכרטיס נעשית על החיבור — אחרת "משה כהן" לא היה מוצא את משה כהן.
-    // מספר נבדק גם כמספר התעודה וכמספר החשבונית שסגרה אותה (בקשת הלקוחה,
-    // 01/11/2026).
-    if (search) {
-      const pattern = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const rx = { $regex: pattern, $options: "i" };
-      const fullName = {
-        $concat: [{ $ifNull: ["$name", ""] }, " ", { $ifNull: ["$lastName", ""] }],
-      };
-      const matched = await Customer.find({
-        $or: [
-          { $expr: { $regexMatch: { input: fullName, regex: pattern, options: "i" } } },
-          { "erp.customerNumber": rx },
-        ],
-      })
-        .select("_id")
-        .limit(500)
-        .lean();
-      query.$or = [
-        { "customerSnapshot.name": rx },
-        { "customerSnapshot.customerNumber": rx },
-        { customer: { $in: matched.map((c) => c._id) } },
-        ...(/^\d+$/.test(search)
-          ? [{ number: Number(search) }, { [ledger.f("icountDocNum")]: search }]
-          : []),
-      ];
-    }
-    // תעודות ישנות נוצרו לפני שהשדה קיים והן כולן אוטומטיות. סינון על
-    // "auto" חייב לכלול גם אותן, אחרת המסך היה נראה ריק
-    if (kind === "auto") query.kind = { $ne: "manual" };
-    else if (kind === "manual") query.kind = "manual";
+    const query = await buildDeliveryNotesQuery(req.query);
 
     const [notes, total] = await Promise.all([
       DeliveryNote.find(query).sort({ number: -1 }).skip(skip).limit(limit).lean(),
@@ -355,6 +362,47 @@ const getDeliveryNotes = async (req, res) => {
 
     // המסך מקבל את מצב הכיס הפעיל תחת billing, ולכן אינו יודע דבר על דמו
     res.send({ notes: ledger.normalizeAll(notes), total, page, limit });
+  } catch (err) {
+    res.status(500).send({ message: err.message });
+  }
+};
+
+// ייצוא התעודות לאקסל (בקשת הלקוחה, 02/12/2026: לקוחה ביקשה את פירוט
+// התעודות של החודש עם סכומים, כמו שהתוכנה הקודמת הוציאה). אותו סינון כמו
+// הרשימה, בלי עימוד. חודש חובה — בלעדיו זו כל ההיסטוריה.
+//
+// תעודות שבוטלו אינן נכנסות, אלא אם ביקשו במפורש את המבוטלות: הקובץ הולך
+// ללקוח, ותעודה מבוטלת בתוכו נראית כמו חיוב.
+const EXPORT_MAX_NOTES = 5000;
+const exportDeliveryNotes = async (req, res) => {
+  try {
+    if (!/^\d{4}-\d{2}$/.test(String(req.query.month || ""))) {
+      return res.status(400).send({ message: "יש לבחור חודש חיוב לפני הייצוא" });
+    }
+    const query = await buildDeliveryNotesQuery(req.query);
+    // בדמו תעודה יכולה להתבטל גם בכיס הדמו (זיכוי עם reopenNotes=false),
+    // ולכן נבדקים שני הכיסים — כמו ב-openQuery
+    if (!req.query.status) {
+      query["billing.status"] = { $ne: "cancelled" };
+      if (ledger.f("status") !== "billing.status") query[ledger.f("status")] = { $ne: "cancelled" };
+    }
+
+    const notes = await DeliveryNote.find(query)
+      .sort({ issuedAt: 1, number: 1 })
+      .limit(EXPORT_MAX_NOTES + 1)
+      .lean();
+    if (notes.length > EXPORT_MAX_NOTES) {
+      return res.status(400).send({
+        message: `יותר מ-${EXPORT_MAX_NOTES} תעודות בסינון הזה — יש לצמצם (למשל לפי לקוח)`,
+      });
+    }
+
+    // totals מהשרת, מאותו חישוב שמודפס על התעודה, כדי שהסכום בקובץ יהיה
+    // זהה לסכום בתעודה עצמה
+    res.send({
+      notes: ledger.normalizeAll(notes).map((n) => ({ ...n, totals: calculateVat(n) })),
+      vatRate: VAT_RATE,
+    });
   } catch (err) {
     res.status(500).send({ message: err.message });
   }
@@ -2184,6 +2232,7 @@ module.exports = {
   createManualDeliveryNote,
   getPendingManualItems,
   getDeliveryNotes,
+  exportDeliveryNotes,
   getDeliveryNote,
   getDeliveryNoteByOrder,
   getInvoices,
