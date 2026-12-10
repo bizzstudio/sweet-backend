@@ -188,11 +188,16 @@ const run = async () => {
   {
     delete process.env.BILLING_EMAIL_DOCUMENTS;
     customerEmail = "lakoach@example.co.il";
+    // 09/12/2026: קבלה לא נשלחת כברירת מחדל, גם כשהמדיניות הכללית שולחת
+    calls = [];
     const receipt = await createReceipt({ customerId: "x", amount: 100, method: "transfer" });
-    check("קבלה נשלחת גם היא", sentFlag() === 1 && emailCall().params.email_to === "lakoach@example.co.il");
+    check("קבלה לא נשלחת כברירת מחדל", sentFlag() === 0);
     check("doctype נשמר", createParams().doctype === "receipt");
     check("client_id נשלח", createParams().client_id === "9999");
-    check("הקבלה מדווחת את הכתובת", receipt.emailedTo === "lakoach@example.co.il");
+    check("הקבלה מדווחת שלא נשלחה", receipt.emailedTo === null);
+    calls = [];
+    const forcedR = await createReceipt({ customerId: "x", amount: 100, method: "transfer", emailDocument: true });
+    check("קבלה נשלחת רק בכפייה מפורשת", sentFlag() === 1 && forcedR.emailedTo === "lakoach@example.co.il");
 
     // הקבלה אינה נושאת מע"מ. פרמטר מע"מ שנוסף לה "בדרך" הוא שינוי לא מאומת
     // במסמך מס קיים, ולכן נבדק במפורש שהוא אינו שם.
