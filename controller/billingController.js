@@ -1010,6 +1010,14 @@ const createReceiptForPayment = async (req, res) => {
     // ({$ne: null}) היה מתאים לתעודות של כל הלקוחות
     if (!isValidId(customer)) return res.status(400).send({ message: "מזהה לקוח לא תקין" });
 
+    // הערה חופשית: מודפסת על הקבלה ונשמרת על התעודות לתצוגה במסכים
+    const remarks = typeof req.body.remarks === "string" ? req.body.remarks.trim() : "";
+    if (remarks.length > MAX_INVOICE_REMARKS) {
+      return res
+        .status(400)
+        .send({ message: `ההערה לקבלה ארוכה מדי (עד ${MAX_INVOICE_REMARKS} תווים)` });
+    }
+
     // בלי כפילויות: אותו מספר פעמיים היה נספר פעמיים בסכום החשבוניות,
     // ורושם ללקוח חוב על חשבונית ששילם במלואה
     const invoices = Array.isArray(forInvoices)
@@ -1088,7 +1096,13 @@ const createReceiptForPayment = async (req, res) => {
           [ledger.f("status")]: "billed",
           [ledger.f("paidAt")]: null,
         },
-        { $set: { [ledger.f("paidAt")]: paidAt, [ledger.f("paidFromBalance")]: true } }
+        {
+          $set: {
+            [ledger.f("paidAt")]: paidAt,
+            [ledger.f("paidFromBalance")]: true,
+            ...(remarks ? { [ledger.f("receiptRemarks")]: remarks } : {}),
+          },
+        }
       );
       if (!claimed.modifiedCount) {
         return res.status(409).send({ message: "החשבונית כבר סומנה כמשולמת — יש לרענן את המסך" });
@@ -1117,7 +1131,13 @@ const createReceiptForPayment = async (req, res) => {
             [ledger.f("paidFromBalance")]: true,
             [ledger.f("paidAt")]: paidAt,
           },
-          { $unset: { [ledger.f("paidAt")]: "", [ledger.f("paidFromBalance")]: "" } }
+          {
+            $unset: {
+              [ledger.f("paidAt")]: "",
+              [ledger.f("paidFromBalance")]: "",
+              [ledger.f("receiptRemarks")]: "",
+            },
+          }
         ).catch((undoErr) =>
           console.error(
             `[billing] חשבונית ${invoices.join(", ")} סומנה כמשולמת מהיתרה אך היתרה לא ` +
@@ -1144,6 +1164,7 @@ const createReceiptForPayment = async (req, res) => {
       method,
       forInvoices: invoices,
       details: details || {},
+      remarks,
       emailDocument: typeof emailDocument === "boolean" ? emailDocument : undefined,
     });
 
@@ -1167,6 +1188,7 @@ const createReceiptForPayment = async (req, res) => {
               [ledger.f("receiptDocNum")]: doc.docNum,
               [ledger.f("receiptDocUrl")]: doc.url || null,
               [ledger.f("receiptEmailedTo")]: doc.emailedTo || null,
+              ...(remarks ? { [ledger.f("receiptRemarks")]: remarks } : {}),
               [ledger.f("paidAt")]: new Date(),
             },
           }

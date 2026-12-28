@@ -277,6 +277,8 @@ const deliveryNoteSchema = new mongoose.Schema(
       receiptDocUrl: { type: String, required: false },
       // אותו שיקול כמו ב-icountDocEmailedTo, לקבלה
       receiptEmailedTo: { type: String, default: null },
+      // הערה חופשית שהוקלדה ברישום התשלום (למשל "נסגר בתוכנה הישנה")
+      receiptRemarks: { type: String, required: false },
       paidAt: { type: Date, required: false },
       // החשבונית נסגרה כולה מיתרת הזכות של הלקוח, בלי קבלה. בלי הסימון
       // הזה "שולמה" בלי מספר קבלה נראית כמו רישום שנשבר באמצע.
@@ -337,6 +339,7 @@ const deliveryNoteSchema = new mongoose.Schema(
         receiptDocNum: { type: String, required: false },
         receiptDocUrl: { type: String, required: false },
         receiptEmailedTo: { type: String, default: null },
+        receiptRemarks: { type: String, required: false },
         paidAt: { type: Date, required: false },
         paidFromBalance: { type: Boolean, required: false },
         credits: [

@@ -196,6 +196,15 @@ const run = async () => {
     check("client_id נשלח", createParams().client_id === "9999");
     check("הקבלה מדווחת שלא נשלחה", receipt.emailedTo === null);
     calls = [];
+    await createReceipt({ customerId: "x", amount: 100, forInvoices: ["5001"], remarks: " נסגר בתוכנה הישנה " });
+    check(
+      "הערה לקבלה מודפסת מתחת לשורת החשבוניות",
+      createParams().hwc === "תשלום בגין חשבוניות 5001\nנסגר בתוכנה הישנה"
+    );
+    calls = [];
+    await createReceipt({ customerId: "x", amount: 100, forInvoices: ["5001"] });
+    check("בלי הערה — hwc כמו קודם", createParams().hwc === "תשלום בגין חשבוניות 5001");
+    calls = [];
     const forcedR = await createReceipt({ customerId: "x", amount: 100, method: "transfer", emailDocument: true });
     check("קבלה נשלחת רק בכפייה מפורשת", sentFlag() === 1 && forcedR.emailedTo === "lakoach@example.co.il");
 

@@ -28,9 +28,9 @@ let icountDown = false;
 let receipts = [];
 let seq = 5000;
 
-icountDocs.createReceipt = async ({ amount, forInvoices }) => {
+icountDocs.createReceipt = async ({ amount, forInvoices, remarks }) => {
   const docNum = String(++seq);
-  receipts.push({ docNum, amount, forInvoices });
+  receipts.push({ docNum, amount, forInvoices, remarks });
   return { doctype: "receipt", docNum, url: `https://mock.icount/${docNum}` };
 };
 icountDocs.createCreditNote = async () => {
@@ -84,9 +84,9 @@ const invoice = async (customer, docNum, net) => {
   });
 };
 
-const pay = (customer, docNum, amount) =>
+const pay = (customer, docNum, amount, remarks) =>
   call(controller.createReceiptForPayment, {
-    body: { customer: String(customer._id), amount, method: "transfer", forInvoices: [docNum] },
+    body: { customer: String(customer._id), amount, method: "transfer", forInvoices: [docNum], remarks },
   });
 
 (async () => {
@@ -110,11 +110,20 @@ const pay = (customer, docNum, amount) =>
   }
 
   group("תשלום עודף נשאר ליתרה");
-  let r = await pay(c, "100", 1000);
+  let r = await pay(c, "100", 1000, " נסגר בתוכנה הישנה ");
   check("הקבלה הופקה על 1,000", r.status === 200 && receipts.at(-1)?.amount === 1000, JSON.stringify(r.data));
   check("יתרת זכות 200", (await customerBalance.balanceOf(customer)) === 200);
   check("התשובה מדווחת על היתרה", r.data.balance === 200 && /יתרת זכות 200/.test(r.data.message), r.data.message);
   check("לקוח אחר לא הושפע", (await customerBalance.balanceOf(other._id)) === 0);
+
+  group("הערה לקבלה");
+  const remarkOf = async (docNum) =>
+    (await listInvoices({ customerId: customer })).find((i) => i.docNum === docNum)?.receiptRemarks;
+  check("ההערה עוברת לקבלה, בלי רווחים בקצוות", receipts.at(-1).remarks === "נסגר בתוכנה הישנה");
+  check("ונשמרת על החשבונית", (await remarkOf("100")) === "נסגר בתוכנה הישנה");
+  check("ומוצגת במסך הקבלות", (await listReceipts({ customerId: customer }))[0]?.remarks === "נסגר בתוכנה הישנה");
+  r = await pay(c, "101", 300, "א".repeat(501));
+  check("הערה ארוכה מ-500 נדחית בלי להפיק קבלה", r.status === 400 && receipts.length === 1, r.data?.message);
 
   group("היתרה מתקזזת מהחשבונית הבאה");
   r = await pay(c, "101", 300);
@@ -155,7 +164,8 @@ const pay = (customer, docNum, amount) =>
 
   group("סגירה מהיתרה בלי קבלה");
   const before = receipts.length;
-  r = await pay(c, "103", 0);
+  r = await pay(c, "103", 0, "קוזז");
+  check("ההערה נשמרת גם בלי קבלה", (await remarkOf("103")) === "קוזז");
   check("החשבונית נסגרה", r.status === 200 && r.data.fromBalance === true, JSON.stringify(r.data));
   check("לא הופקה קבלה", receipts.length === before);
   check("נשארו 50", (await customerBalance.balanceOf(customer)) === 50);
@@ -170,10 +180,11 @@ const pay = (customer, docNum, amount) =>
   icountTotals.set("106", 10);
   const realRecord = customerBalance.record;
   customerBalance.record = async () => { throw new Error("מסד מדומה: נפל"); };
-  r = await pay(c, "106", 0);
+  r = await pay(c, "106", 0, "לא אמורה להישאר");
   customerBalance.record = realRecord;
   check("הבקשה נכשלת", r.status === 400 && /לא נסגרה/.test(r.data.message), r.data?.message);
   check("החשבונית חזרה למצב לא שולמה", !(await listInvoices({ customerId: customer })).find((i) => i.docNum === "106")?.isPaid);
+  check("וההערה נמחקה", !(await remarkOf("106")));
   check("והיתרה לא השתנתה", (await customerBalance.balanceOf(customer)) === 50);
 
   group("אותה חשבונית פעמיים בבקשה אחת");
@@ -185,6 +196,8 @@ const pay = (customer, docNum, amount) =>
   group("ביטול חשבונית ששולמה");
   let credit = await monthlyBilling.creditInvoice({ icountDocNum: "100", reason: "בדיקה" });
   check("800 חזרו ליתרה (לא 1,000)", credit.balanceCredited === 800, String(credit.balanceCredited));
+  const reopened = await DeliveryNote.findOne({ customer, "billing.credits.originalDocNum": "100" }).lean();
+  check("ההערה נמחקה מהתעודה שנפתחה מחדש", reopened?.billing.status === "open" && !reopened.billing.receiptRemarks);
   check("יתרה 850", (await customerBalance.balanceOf(customer)) === 850);
   await invoice(c, "104", 423.73);
   icountTotals.set("104", 500);
