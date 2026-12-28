@@ -785,6 +785,11 @@ const getAllProducts = async (req, res) => {
     const titleQueries = languageCodes.map((lang) => ({
       [`title.${lang}`]: { $regex: escapeRegex(title), $options: "i" },
     }));
+    // חיפוש במספר בלבד מחפש גם לפי הברקוד של מנוע (התאמה מדויקת)
+    const trimmed = String(title).trim();
+    if (/^\d{2,}$/.test(trimmed)) {
+      titleQueries.push({ "erp.barcode": trimmed });
+    }
     queryObject.$or = titleQueries;
   }
 
@@ -926,6 +931,27 @@ const getAllProducts = async (req, res) => {
     res.status(500).send({
       message: err.message,
     });
+  }
+};
+
+// ייצוא כל הקטלוג לאקסל בעמוד המוצרים (בקשת הלקוחה, 28/12/2026).
+// נתיב נפרד ולא getAllProducts: שם erp חוזר רק בזכות ה-aggregate של מיון
+// ברירת המחדל (aggregate מתעלם מ-select: false), ומיון אחר היה מוריד אותו
+// בשקט. כאן הוא מבוקש במפורש. ללא דפדוף וללא סינון — כל המוצרים, גם מוסתרים.
+const exportProducts = async (req, res) => {
+  try {
+    const products = await Product.find({})
+      .select("+erp -variants")
+      .populate({ path: "category", select: "_id name" })
+      .populate({ path: "categories", select: "_id name" })
+      .populate({ path: "deposit.product", select: "_id sku title" })
+      .sort({ _id: 1 })
+      .lean();
+
+    res.send({ products, totalDoc: products.length });
+  } catch (err) {
+    console.log("exportProducts error: ", err);
+    res.status(500).send({ message: err.message });
   }
 };
 
@@ -1740,6 +1766,7 @@ module.exports = {
   checkImportProducts,
   getAllProducts,
   getProductsLite,
+  exportProducts,
   getProductByBarcode,
   bulkChangeCategory,
   getShowingProducts,

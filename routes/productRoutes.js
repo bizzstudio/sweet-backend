@@ -7,6 +7,7 @@ const {
   checkImportProducts,
   getAllProducts,
   getProductsLite,
+  exportProducts,
   getProductByBarcode,
   bulkChangeCategory,
   getShowingProducts,
@@ -43,6 +44,9 @@ router.post("/import", isAdmin, importProducts);
 
 // רשימת קטלוג רזה לבוררי מוצרים - לפני "/:id" כדי ש-"lite" לא ייחשב ל-id
 router.get("/lite", isAdmin, getProductsLite);
+
+// ייצוא כל המוצרים לאקסל, כולל נתוני ההנהח"ש. לפני "/:id" מאותה סיבה
+router.get("/export", isAdmin, exportProducts);
 
 // חיפוש לפי ברקוד (הקלדה/סריקה בשורת מסמך). לפני "/:id" מאותה סיבה
 router.get("/by-barcode/:barcode", isAdmin, getProductByBarcode);
