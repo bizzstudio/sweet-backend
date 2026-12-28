@@ -240,6 +240,28 @@ const run = async () => {
     delete ALIASES[key];
   }
 
+  section("הכרעה שנשמרה תחת השם הישן (legacyRawName, 23/11/26)");
+  {
+    const aliasTo = (p) => ({ product: p, products: [{ product: p, quantity: null }], alias: { _id: "a2" }, scope: "customer" });
+    const legacy = 'REF0013 103 חלב טרי 6.150 ש"ח';
+    ALIASES[legacy] = aliasTo(CATALOG.milkPlain);
+    let { items, unmatched } = await resolveItems(
+      [{ rawName: "103 חלב טרי", legacyRawName: legacy, quantity: 15 }],
+      { customerId: "c1" }
+    );
+    check("השם החדש לא נמצא — ההכרעה נשלפת לפי השם הישן", [items.length, unmatched.length, items[0]?.product?._id], [1, 0, "milkPlain"]);
+
+    // הכרעה תחת השם החדש גוברת על הישנה
+    ALIASES["103 חלב טרי"] = aliasTo(CATALOG.milkCafe);
+    ({ items } = await resolveItems(
+      [{ rawName: "103 חלב טרי", legacyRawName: legacy, quantity: 15 }],
+      { customerId: "c1" }
+    ));
+    check("הכרעה תחת השם החדש גוברת", items[0]?.product?._id, "milkCafe");
+    delete ALIASES[legacy];
+    delete ALIASES["103 חלב טרי"];
+  }
+
   section("סחורה במשקל");
   {
     const { items, unmatched } = await resolveItems(
