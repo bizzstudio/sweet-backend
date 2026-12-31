@@ -862,6 +862,29 @@ const closeMonth = async (req, res) => {
       return res.status(400).send({ message: "הערה לחשבונית אפשרית רק כשנבחר לקוח בודד" });
     }
 
+    // הערה נפרדת לכל חשבונית אצל לקוח מפוצל. רשימה ולא אובייקט: שמות
+    // הקטגוריות כוללים נקודה (ח.ניקוי+ח"פ)
+    let remarksByInvoice;
+    if (req.body.remarksByInvoice !== undefined) {
+      const list = req.body.remarksByInvoice;
+      if (
+        !Array.isArray(list) ||
+        list.length > MAX_ITEMS_PER_REQUEST ||
+        !req.body.customer ||
+        list.some((r) => typeof r?.category !== "string" || typeof r?.text !== "string")
+      ) {
+        return res.status(400).send({ message: "ההערות לחשבוניות אינן תקינות" });
+      }
+      remarksByInvoice = list
+        .map((r) => ({ category: r.category, text: r.text.trim() }))
+        .filter((r) => r.text);
+      if (remarksByInvoice.some((r) => r.text.length > MAX_INVOICE_REMARKS)) {
+        return res
+          .status(400)
+          .send({ message: `ההערה לחשבונית ארוכה מדי (עד ${MAX_INVOICE_REMARKS} תווים)` });
+      }
+    }
+
     // תעודות שנתקעו מריצה קודמת שקרסה — משחררים לפני שמתחילים, אחרת הן
     // לא ייכללו בחיוב וייפלו בין הכסאות.
     await monthlyBilling.releaseStuckClaims();
@@ -872,6 +895,7 @@ const closeMonth = async (req, res) => {
       noteIds,
       creditNoteIds,
       remarks: remarks || undefined,
+      remarksByInvoice,
       singleInvoice: req.body.singleInvoice === true,
       // רק בוליאני מפורש מהבקשה גובר על המדיניות. body בלי השדה חייב
       // להישאר undefined ולא false — אחרת כל לחיצה במסך הייתה מבטלת בשקט

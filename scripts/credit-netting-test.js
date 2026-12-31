@@ -442,6 +442,49 @@ const reload = (note) => CreditNote.findById(note._id).lean();
   const http = await call(controller.getDebtReport, { query: { customer: "לא-מזהה" } });
   check("מזהה לקוח פסול נדחה", http.status === 400);
 
+  group("הערה נפרדת לכל חשבונית");
+  const DISP = 'ח.ניקוי+ח"פ';
+  const twoInvoices = async () => {
+    const c = await newCustomer({ separateDisposablesInvoice: true });
+    await openNote(c, [line("קפה", 500)]);
+    await openNote(c, [disposable("כוסות", 200)]);
+    return c;
+  };
+  const foodKey = (await monthlyBilling.closeMonth({ month: MONTH, customerId: await twoInvoices(), dryRun: true }))
+    .results[0].notes.map((n) => n.invoiceCategory).find((k) => k !== DISP);
+  const sentFor = async (customer, body) => {
+    invoicesSent = [];
+    const out = await call(controller.closeMonth, {
+      body: { confirm: true, month: MONTH, customer: String(customer), emailDocument: false, ...body },
+    });
+    const by = (name) => invoicesSent.find((i) => i.items.some((x) => x.description?.includes(name) || x.name?.includes(name)));
+    return { out, food: by("מזון") || by("קפה"), disp: by("חד פעמי") || by("כוסות") };
+  };
+  let typed = await sentFor(await twoInvoices(), {
+    remarksByInvoice: [{ category: foodKey, text: " כיבוד " }, { category: DISP, text: "חד פעמי" }],
+  });
+  check(
+    "כל חשבונית עם ההערה שלה בלבד",
+    invoicesSent.length === 2 && typed.food?.description === "כיבוד" && typed.disp?.description === "חד פעמי",
+    JSON.stringify(invoicesSent)
+  );
+  typed = await sentFor(await twoInvoices(), { remarksByInvoice: [{ category: DISP, text: "חד פעמי" }] });
+  check("חשבונית בלי הערה נשארת בלי", typed.food && typed.food.description === undefined && typed.disp?.description === "חד פעמי");
+  await sentFor(await twoInvoices(), { remarks: "משותפת" });
+  check("הערה אחת (מסך ישן) — על שתיהן", invoicesSent.length === 2 && invoicesSent.every((i) => i.description === "משותפת"));
+  const mismatch = await twoInvoices();
+  typed = await sentFor(mismatch, { remarksByInvoice: [{ category: "אין כזו", text: "x" }] });
+  check(
+    "הערה לחשבונית שלא קיימת: לא מופק דבר והתעודות נשארות פתוחות",
+    invoicesSent.length === 0 && typed.out.data.failures?.length === 1 &&
+      (await DeliveryNote.countDocuments({ customer: mismatch, "billing.status": "open" })) === 2,
+    JSON.stringify(typed.out)
+  );
+  typed = await sentFor(mismatch, { remarksByInvoice: [{ category: DISP, text: "x".repeat(501) }] });
+  check("הערה ארוכה מדי נדחית", typed.out.status === 400 && invoicesSent.length === 0);
+  typed = await sentFor(mismatch, { remarksByInvoice: { a: 1 } });
+  check("מבנה שגוי נדחה", typed.out.status === 400 && invoicesSent.length === 0);
+
   group("חיפוש לפי מספר");
   const number = (await DeliveryNote.findOne({ customer: a }).lean()).number;
   const aDoc = (await listInvoices({ customerId: a }))[0].docNum;
